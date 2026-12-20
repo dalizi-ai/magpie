@@ -32,8 +32,8 @@ func barkTarget(s settings.Settings) bark.Target {
 
 // channel is one place alerts go beside the system's notifications: Bark,
 // a Telegram bot, a Discord webhook (gandli on X), a Pushover app
-// (VersunPan on X), a DingTalk robot or a ServerChan SendKey (yingxianyu on
-// X).
+// (VersunPan on X), a DingTalk or Feishu robot or a ServerChan SendKey
+// (yingxianyu on X).
 type channel struct {
 	name string
 	send func(ctx context.Context, title, body string) error
@@ -56,6 +56,9 @@ func channels(s settings.Settings) []channel {
 	}
 	if d := (chatpush.DingTalk{Webhook: s.DingTalkWebhook, Secret: s.DingTalkSecret}); d.On() {
 		out = append(out, channel{"dingtalk", func(ctx context.Context, title, body string) error { return chatpush.PushDingTalk(ctx, d, title, body) }})
+	}
+	if f := (chatpush.Feishu{Webhook: s.FeishuWebhook, Secret: s.FeishuSecret}); f.On() {
+		out = append(out, channel{"feishu", func(ctx context.Context, title, body string) error { return chatpush.PushFeishu(ctx, f, title, body) }})
 	}
 	if c := (chatpush.ServerChan{Key: s.ServerChanKey}); c.On() {
 		out = append(out, channel{"serverchan", func(ctx context.Context, title, body string) error {

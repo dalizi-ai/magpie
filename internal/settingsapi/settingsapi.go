@@ -461,6 +461,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.TelegramAPI = cur.TelegramAPI
 	in.PushoverToken, in.PushoverUser = cur.PushoverToken, cur.PushoverUser
 	in.DingTalkWebhook, in.DingTalkSecret, in.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
+	in.FeishuWebhook, in.FeishuSecret = cur.FeishuWebhook, cur.FeishuSecret
 	// and the update webhook its own (update-hook)
 	in.UpdateHook, in.UpdateHookToken = cur.UpdateHook, cur.UpdateHookToken
 

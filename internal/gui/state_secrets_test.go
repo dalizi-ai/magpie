@@ -21,6 +21,7 @@ func TestStateSendsNoCredentials(t *testing.T) {
 	const tg, dc = "7123:state-telegram-token", "https://discord.com/api/webhooks/1/state-discord-hook"
 	const poToken, poUser = "aStatePushoverTokenForTests001", "uStatePushoverUserKeyForTest01"
 	const ding, dingSec, sck = "https://oapi.dingtalk.com/robot/send?access_token=stateDingTalkToken0123", "SECstateDingTalkSecret0123", "SCT1TstateServerChanKey0123"
+	const feishu, feishuSec = "https://open.feishu.cn/open-apis/bot/v2/hook/stateFeishuHookToken0123", "stateFeishuSecret0123"
 	h := Handler(nil, nil)
 	call := func(method, path, body string) string {
 		t.Helper()
@@ -40,6 +41,7 @@ func TestStateSendsNoCredentials(t *testing.T) {
 	s.TelegramToken, s.TelegramChat, s.DiscordWebhook = tg, "12345", dc
 	s.PushoverToken, s.PushoverUser = poToken, poUser
 	s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = ding, dingSec, sck
+	s.FeishuWebhook, s.FeishuSecret = feishu, feishuSec
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
@@ -48,14 +50,14 @@ func TestStateSendsNoCredentials(t *testing.T) {
 		if path == "/api/state?last=1" && body == "null\n" {
 			t.Fatal("no state was kept for the next start")
 		}
-		for _, secret := range []string{pass, lan, bark, gh, tg, dc, "state-discord-hook", poToken, poUser, "stateDingTalkToken0123", dingSec, sck} {
+		for _, secret := range []string{pass, lan, bark, gh, tg, dc, "state-discord-hook", poToken, poUser, "stateDingTalkToken0123", dingSec, sck, "stateFeishuHookToken0123", feishuSec} {
 			if strings.Contains(body, secret) {
 				t.Errorf("%s carries %q", path, secret)
 			}
 		}
 	}
 	if s := settings.Load(); s.Proxies[0].Pass != pass || s.LANKey != lan || s.BarkKey != bark || s.GitHubToken != gh || s.TelegramToken != tg || s.DiscordWebhook != dc || s.PushoverToken != poToken || s.PushoverUser != poUser ||
-		s.DingTalkWebhook != ding || s.DingTalkSecret != dingSec || s.ServerChanKey != sck {
+		s.DingTalkWebhook != ding || s.DingTalkSecret != dingSec || s.ServerChanKey != sck || s.FeishuWebhook != feishu || s.FeishuSecret != feishuSec {
 		t.Fatal("the credentials on disk were changed")
 	}
 }

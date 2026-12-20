@@ -133,6 +133,33 @@ func CheckDingTalk(hook, secret string) error {
 	return nil
 }
 
+// CheckFeishu says what is wrong with a Feishu (Lark) robot's webhook address
+// and its signing secret ("" for none; both "" is off), or nil. Neither is
+// named in the error.
+func CheckFeishu(hook, secret string) error {
+	hook, secret = strings.TrimSpace(hook), strings.TrimSpace(secret)
+	if hook == "" {
+		if secret != "" {
+			return errors.New("a Feishu signing secret needs its robot's webhook")
+		}
+		return nil
+	}
+	const path = "/open-apis/bot/v2/hook/"
+	u, err := url.Parse(hook)
+	i := -1
+	if err == nil {
+		i = strings.Index(u.Path, path)
+	}
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" ||
+		i < 0 || strings.Trim(u.Path[i+len(path):], "/") == "" || strings.ContainsAny(hook, " \t\r\n") {
+		return errors.New("a Feishu robot's webhook is the address its settings copy, like https://open.feishu.cn/open-apis/bot/v2/hook/…")
+	}
+	if secret != "" && strings.ContainsAny(secret, " \t\r\n") {
+		return errors.New("a Feishu signing secret has no spaces; copy it from the robot's security settings")
+	}
+	return nil
+}
+
 // CheckServerChan says what is wrong with a ServerChan SendKey ("" is
 // off), or nil. The key is never named in the error.
 func CheckServerChan(key string) error {

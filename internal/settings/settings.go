@@ -1240,7 +1240,13 @@ type Settings struct {
 	// X). Secrets all three, kept as the Telegram token is.
 	DingTalkWebhook string `json:"dingtalkWebhook,omitempty"`
 	DingTalkSecret  string `json:"dingtalkSecret,omitempty"`
-	ServerChanKey   string `json:"serverChanKey,omitempty"`
+	// FeishuWebhook and FeishuSecret are a Feishu (Lark) group's custom
+	// robot: its webhook address and its signing secret (签名校验; "" for a
+	// robot that checks a keyword or an IP instead). Secrets both, kept as
+	// the Telegram token is.
+	FeishuWebhook string `json:"feishuWebhook,omitempty"`
+	FeishuSecret  string `json:"feishuSecret,omitempty"`
+	ServerChanKey string `json:"serverChanKey,omitempty"`
 	// PlainNames has the model lists magpie gives agents name each model
 	// by its name alone, without its provider's or "routing group" after it
 	// (#335) — but for two in one list that would read the same, which keep
@@ -3769,6 +3775,9 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if err := CheckDingTalk(s.DingTalkWebhook, s.DingTalkSecret); err != nil {
 		return err
 	}
+	if err := CheckFeishu(s.FeishuWebhook, s.FeishuSecret); err != nil {
+		return err
+	}
 	if err := CheckServerChan(s.ServerChanKey); err != nil {
 		return err
 	}
@@ -4165,6 +4174,7 @@ func (s Settings) normal() Settings {
 	s.UpdateHook, s.UpdateHookToken = strings.TrimSpace(s.UpdateHook), strings.TrimSpace(s.UpdateHookToken)
 	s.PushoverToken, s.PushoverUser = strings.TrimSpace(s.PushoverToken), strings.TrimSpace(s.PushoverUser)
 	s.DingTalkWebhook, s.DingTalkSecret = strings.TrimSpace(s.DingTalkWebhook), strings.TrimSpace(s.DingTalkSecret)
+	s.FeishuWebhook, s.FeishuSecret = strings.TrimSpace(s.FeishuWebhook), strings.TrimSpace(s.FeishuSecret)
 	s.ServerChanKey = strings.TrimSpace(s.ServerChanKey)
 	// a reply's model name: memberModel, as a magpie before replyModel
 	// kept it, when replyModel isn't set, and kept beside it for that

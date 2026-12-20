@@ -1,7 +1,8 @@
 // Settings › Usage's Bark rows (EV_John_Liu on X): the server and device key
 // every alert also goes to, a Telegram bot and a Discord webhook beside it
-// (gandli on X), a Pushover app (VersunPan on X), a DingTalk robot and a
-// ServerChan SendKey (yingxianyu on X), and a daily summary to each; under
+// (gandli on X), a Pushover app (VersunPan on X), a DingTalk robot, a Feishu
+// robot and a ServerChan SendKey (yingxianyu on X), and a daily summary to
+// each; under
 // Advanced, the Bot API server Telegram's go to where api.telegram.org is
 // blocked (Hexguu on X). app.js imports this when
 // renderSettings draws them (renderBark), so it weighs nothing on the core.
@@ -9,7 +10,7 @@
 // and settings tell only that one is set.
 
 let barkDraft = { server: "", key: "" };
-let chatDraft = { telegramToken: "", telegramChat: "", discordWebhook: "", pushoverUser: "", pushoverToken: "", dingtalkWebhook: "", dingtalkSecret: "", serverChanKey: "" };
+let chatDraft = { telegramToken: "", telegramChat: "", discordWebhook: "", pushoverUser: "", pushoverToken: "", dingtalkWebhook: "", dingtalkSecret: "", feishuWebhook: "", feishuSecret: "", serverChanKey: "" };
 let tgApiDraft = null;
 
 const barkSaved = (ns) => { prefs = ns; if (state) state.settings = ns; renderSettings(); status(t("Saved"), "ok", 1500); };
@@ -127,10 +128,14 @@ window.barkPaint = function (s) {
   chatPaint("serverchan", t("Sent to ServerChan"), !!s.serverChanSet, "", [
     ["serverChanKey", "SendKey", "password"],
   ]);
+  chatPaint("feishu", t("Sent to Feishu"), !!s.feishuSet, "", [
+    ["feishuWebhook", t("Webhook URL"), "password"],
+    ["feishuSecret", t("Secret (optional)"), "password"],
+  ], ["feishuSecret"]);
   tgApiPaint(s);
   // the daily summary, with its time of day, once there is somewhere for it
   // to go; taking the last one away turns it off
-  const any = set || !!s.telegramSet || !!s.discordSet || !!s.pushoverSet || !!s.dingtalkSet || !!s.serverChanSet;
+  const any = set || !!s.telegramSet || !!s.discordSet || !!s.pushoverSet || !!s.dingtalkSet || !!s.feishuSet || !!s.serverChanSet;
   $("#barkDailyRow").hidden = !any;
   const daily = $("#barkDailySegs");
   daily.replaceChildren();

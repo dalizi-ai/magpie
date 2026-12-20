@@ -794,6 +794,7 @@ type settingsJSON struct {
 	// whether a DingTalk robot's webhook and a ServerChan SendKey are set;
 	// never either, nor the robot's signing secret (yingxianyu on X)
 	DingTalkSet   bool `json:"dingtalkSet,omitempty"`
+	FeishuSet     bool `json:"feishuSet,omitempty"`
 	ServerChanSet bool `json:"serverChanSet,omitempty"`
 	// the update webhook a container calls to be updated (update.Hook):
 	// its host alone, never its path, query or token; UpdateHookEnv, it
@@ -1132,6 +1133,7 @@ func settingsState() settingsJSON {
 	s.PushoverSet = strings.TrimSpace(s.PushoverToken) != "" && strings.TrimSpace(s.PushoverUser) != ""
 	s.PushoverToken, s.PushoverUser = "", ""
 	s.DingTalkSet, s.DingTalkWebhook, s.DingTalkSecret = strings.TrimSpace(s.DingTalkWebhook) != "", "", ""
+	s.FeishuSet, s.FeishuWebhook, s.FeishuSecret = strings.TrimSpace(s.FeishuWebhook) != "", "", ""
 	s.ServerChanSet, s.ServerChanKey = strings.TrimSpace(s.ServerChanKey) != "", ""
 	if h := update.HookOf(s.Settings); h.On() {
 		s.UpdateHookHost, s.UpdateHookTokenSet, s.UpdateHookEnv = h.Host(), h.Token != "", h.Env
@@ -4011,8 +4013,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	})
 	// a Telegram bot's token and chat, a Discord webhook (gandli on X),
 	// Pushover's token and user key (VersunPan on X), a DingTalk robot's
-	// webhook and signing secret and a ServerChan SendKey (yingxianyu on
-	// X), that every alert and the daily summary also go to. A field left
+	// webhook and signing secret, a Feishu robot's webhook and signing
+	// secret and a ServerChan SendKey (yingxianyu on X), that every alert
+	// and the daily summary also go to. A field left
 	// out stays; "" takes it away, and DingTalk's webhook taken away takes
 	// its secret too. The tokens, the webhooks, the user key, the secret
 	// and the SendKey are written and never read back by the page.
@@ -4029,6 +4032,8 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			PushoverUser   *string `json:"pushoverUser"`
 			DingTalkHook   *string `json:"dingtalkWebhook"`
 			DingTalkSecret *string `json:"dingtalkSecret"`
+			FeishuHook     *string `json:"feishuWebhook"`
+			FeishuSecret   *string `json:"feishuSecret"`
 			ServerChanKey  *string `json:"serverChanKey"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -4062,6 +4067,14 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 				s.DingTalkSecret = ""
 			}
 		}
+		if in.FeishuSecret != nil {
+			s.FeishuSecret = *in.FeishuSecret
+		}
+		if in.FeishuHook != nil {
+			if s.FeishuWebhook = *in.FeishuHook; strings.TrimSpace(s.FeishuWebhook) == "" {
+				s.FeishuSecret = ""
+			}
+		}
 		if in.ServerChanKey != nil {
 			s.ServerChanKey = *in.ServerChanKey
 		}
@@ -4078,6 +4091,10 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			return
 		}
 		if err := settings.CheckDingTalk(s.DingTalkWebhook, s.DingTalkSecret); err != nil {
+			fail(rw, err)
+			return
+		}
+		if err := settings.CheckFeishu(s.FeishuWebhook, s.FeishuSecret); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -4125,7 +4142,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		writeJSON(rw, settingsState())
 	})
 	// a message to the saved Telegram chat, Discord webhook, Pushover user,
-	// DingTalk robot or ServerChan SendKey, to see that it arrives
+	// DingTalk or Feishu robot or ServerChan SendKey, to see that it arrives
 	mux.HandleFunc("POST /api/alert-channels/test", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			To string `json:"to"`
@@ -4511,6 +4528,7 @@ func stateSettings(s settings.Settings) settings.Settings {
 	s.TelegramToken, s.DiscordWebhook = "", ""
 	s.PushoverToken, s.PushoverUser = "", ""
 	s.DingTalkWebhook, s.DingTalkSecret, s.ServerChanKey = "", "", ""
+	s.FeishuWebhook, s.FeishuSecret = "", ""
 	s.UpdateHook, s.UpdateHookToken = "", ""
 	return s
 }

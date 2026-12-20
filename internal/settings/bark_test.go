@@ -161,3 +161,35 @@ func TestCheckServerChan(t *testing.T) {
 		}
 	}
 }
+
+// A Feishu (Lark) robot's webhook is the address its settings copy, with
+// /open-apis/bot/v2/hook/ in it, and its signing secret, optional, has no
+// spaces; an error names neither, and a secret alone is refused.
+func TestCheckFeishu(t *testing.T) {
+	const tok = "01234567-89ab-cdef-0123-456789abcdef"
+	const hook = "https://open.feishu.cn/open-apis/bot/v2/hook/" + tok
+	const sec = "fakeFeishuSecretForTestsOnly0123"
+	for _, c := range []struct {
+		hook, secret string
+		ok           bool
+	}{
+		{"", "", true},
+		{hook, "", true},
+		{" " + hook + " ", " " + sec + " ", true},
+		{"https://open.larksuite.com/open-apis/bot/v2/hook/" + tok, sec, true},
+		{"", sec, false},
+		{"https://open.feishu.cn/bot/v2/hook/" + tok, "", false},
+		{"https://open.feishu.cn/open-apis/bot/v2/hook/", "", false},
+		{"open.feishu.cn/open-apis/bot/v2/hook/" + tok, "", false},
+		{"https://u:p@open.feishu.cn/open-apis/bot/v2/hook/" + tok, "", false},
+		{hook, sec + " x", false},
+	} {
+		err := CheckFeishu(c.hook, c.secret)
+		if (err == nil) != c.ok {
+			t.Errorf("%q %q: %v", c.hook, c.secret, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), tok[:8]) || strings.Contains(err.Error(), sec[:8])) {
+			t.Errorf("the error names a secret: %v", err)
+		}
+	}
+}

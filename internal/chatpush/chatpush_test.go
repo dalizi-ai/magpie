@@ -501,3 +501,75 @@ func TestServerChanRefusalHidesKey(t *testing.T) {
 		t.Fatalf("unreachable: %v", err)
 	}
 }
+
+// A Feishu robot's message is a POST of JSON to its webhook, msg_type text
+// with the title over the body. With a signing secret the body also carries
+// timestamp (seconds) and sign: HMAC-SHA256, keyed with
+// "<timestamp>\n<secret>", of an empty message, in base64, as Feishu's
+// security settings page documents it.
+func TestFeishuSignedText(t *testing.T) {
+	f := newFake(t, 200, `{"code":0,"msg":"success","data":{}}`)
+	oldNow := now
+	now = func() time.Time { return time.Unix(1764300000, 0) }
+	t.Cleanup(func() { now = oldNow })
+	const tok = "fakeFeishuHookTokenForTestsOnly0123456789"
+	const sec = "fakeFeishuSecretForTestsOnly0123"
+	hook := f.URL + "/open-apis/bot/v2/hook/" + tok
+	if err := PushFeishu(context.Background(), Feishu{Webhook: " " + hook + " ", Secret: " " + sec + " "}, "magpie · Allowance", "Claude 5h is at 90%"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.reqs) != 1 || f.reqs[0] != "POST /open-apis/bot/v2/hook/"+tok || !strings.HasPrefix(f.ct[0], "application/json") {
+		t.Fatalf("requests %v %v", f.reqs, f.ct)
+	}
+	g := f.got[0]
+	tx, _ := g["content"].(map[string]any)
+	m := hmac.New(sha256.New, []byte("1764300000\n"+sec))
+	want := base64.StdEncoding.EncodeToString(m.Sum(nil))
+	if g["msg_type"] != "text" || tx["text"] != "magpie · Allowance\nClaude 5h is at 90%" || g["timestamp"] != "1764300000" || g["sign"] != want {
+		t.Errorf("sent %v, sign want %s", g, want)
+	}
+	// with no secret, no timestamp or sign goes; the older StatusCode is
+	// taken too
+	f.say = `{"StatusCode":0,"StatusMessage":"success"}`
+	if err := PushFeishu(context.Background(), Feishu{Webhook: hook}, "Balance", "OpenRouter is down to $4.80"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.got[1]["sign"]; ok || f.got[1]["timestamp"] != nil {
+		t.Errorf("unsigned sent %v", f.got[1])
+	}
+	// a text that doesn't name magpie is headed with it, so a robot whose
+	// keyword is magpie takes it
+	if tx, _ := f.got[1]["content"].(map[string]any); tx["text"] != "magpie · Balance\nOpenRouter is down to $4.80" {
+		t.Errorf("keyword head: %v", f.got[1])
+	}
+}
+
+// The signature matches Feishu's documentation: HMAC-SHA256 keyed with
+// "1599360473\nthis is secret" over an empty message, in base64.
+func TestFeishuSignKnownAnswer(t *testing.T) {
+	if got := feishuSign(1599360473, "this is secret"); got != "/eYKrXQBzTjUZJ3s6NX16VxGbTwmK7AEs8/FnvC1CSw=" {
+		t.Errorf("sign %s", got)
+	}
+}
+
+// Feishu's refusal (a 200 with a nonzero code) is said with its code and
+// msg, never the webhook's token or the secret, and nothing is sent without
+// a webhook.
+func TestFeishuRefusalHidesSecrets(t *testing.T) {
+	const tok = "fakeFeishuHookTokenForTestsOnly0123456789"
+	const sec = "fakeFeishuSecretForTestsOnly0123"
+	f := newFake(t, 200, `{"code":19021,"msg":"sign match fail, hook `+tok+` and `+sec+`"}`)
+	hook := f.URL + "/open-apis/bot/v2/hook/" + tok
+	err := PushFeishu(context.Background(), Feishu{Webhook: hook, Secret: sec}, "t", "b")
+	if err == nil || !strings.Contains(err.Error(), "19021") || !strings.Contains(err.Error(), "sign match fail") || strings.Contains(err.Error(), tok) || strings.Contains(err.Error(), sec) {
+		t.Fatalf("error %v", err)
+	}
+	// a 200 with no code isn't a message sent
+	f.say = `{}`
+	if err := PushFeishu(context.Background(), Feishu{Webhook: hook}, "t", "b"); err == nil {
+		t.Fatal("no code taken as sent")
+	}
+	if err := PushFeishu(context.Background(), Feishu{}, "t", "b"); err == nil {
+		t.Fatal("sent with no webhook")
+	}
+}

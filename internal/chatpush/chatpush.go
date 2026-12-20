@@ -1,9 +1,9 @@
 // Package chatpush sends an alert's words to a chat app beside Bark (gandli
 // on X): a Telegram bot's message to one chat (Bot API sendMessage), a
 // Discord channel's webhook, and a Pushover app's message to a user or group
-// (VersunPan on X), a DingTalk group's custom robot and a ServerChan
-// (Server酱) SendKey's WeChat push (yingxianyu on X). Each is one POST of
-// JSON. The bot token, the webhook addresses, Pushover's token and user key,
+// (VersunPan on X), a DingTalk group's custom robot, a Feishu (Lark) group's
+// custom robot and a ServerChan (Server酱) SendKey's WeChat push (yingxianyu
+// on X). Each is one POST of JSON. The bot token, the webhook addresses, Pushover's token and user key,
 // DingTalk's signing secret and the SendKey are secrets: an error names the
 // server's answer, never them, as the token sits in Telegram's address, the
 // webhook's token in its own and the SendKey in ServerChan's.
@@ -59,8 +59,8 @@ var (
 
 // The longest text each takes: Telegram's sendMessage 4096 characters,
 // Discord's content 2000, Pushover's title 250 and message 1024.
-// DingTalk's and ServerChan's documents name no limit for the text, so
-// each is cut at Telegram's 4096. ServerChan's title is cut to 32, a limit
+// DingTalk's, Feishu's and ServerChan's documents name no limit for the text,
+// so each is cut at Telegram's 4096. ServerChan's title is cut to 32, a limit
 // its Turbo is said to have but its documents don't state; the whole title
 // then goes over the body, so nothing is lost.
 const (
@@ -69,6 +69,7 @@ const (
 	pushoverTitleMax   = 250
 	pushoverMax        = 1024
 	dingtalkMax        = 4096
+	feishuMax          = 4096
 	serverChanTitleMax = 32
 	serverChanMax      = 4096
 )
@@ -369,6 +370,88 @@ func PushDingTalk(ctx context.Context, d DingTalk, title, body string) error {
 		say = http.StatusText(resp.StatusCode)
 	}
 	return fmt.Errorf("DingTalk answered %d: %s", resp.StatusCode, hide(say, secrets...))
+}
+
+// Feishu is a Feishu (Lark) group's custom robot (自定义机器人): its webhook
+// address, as the robot's settings copy it
+// (https://open.feishu.cn/open-apis/bot/v2/hook/…), and its signing secret
+// (签名校验), "" for a robot that checks a keyword or an IP instead.
+type Feishu struct {
+	Webhook, Secret string
+}
+
+// On is whether there is a webhook to send to.
+func (f Feishu) On() bool { return strings.TrimSpace(f.Webhook) != "" }
+
+// feishuSign is Feishu's 签名校验: HMAC-SHA256, keyed with
+// "<timestamp>\n<secret>", of an empty message, in base64 (its "custom bot"
+// security settings page). The request carries the timestamp in seconds and
+// the signature.
+func feishuSign(sec int64, secret string) string {
+	m := hmac.New(sha256.New, []byte(strconv.FormatInt(sec, 10)+"\n"+secret))
+	return base64.StdEncoding.EncodeToString(m.Sum(nil))
+}
+
+// PushFeishu sends title and body to f's group as one text message. A robot
+// whose security is a keyword sends only what holds it, so a text that
+// doesn't name magpie is headed "magpie · ", and "magpie" is a keyword every
+// alert holds.
+func PushFeishu(ctx context.Context, f Feishu, title, body string) error {
+	if !f.On() {
+		return errors.New("no Feishu robot webhook is set")
+	}
+	hook, secret := strings.TrimSpace(f.Webhook), strings.TrimSpace(f.Secret)
+	secrets := []string{hook, secret}
+	if i := strings.LastIndex(hook, "/"); i >= 0 && i+1 < len(hook) {
+		if tok := hook[i+1:]; len(tok) >= 8 {
+			secrets = append(secrets, tok)
+		}
+	}
+	u, err := url.Parse(hook)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return errors.New("Feishu: the robot's webhook isn't an address")
+	}
+	title = strings.TrimSpace(title)
+	if !strings.Contains(strings.ToLower(title+" "+body), "magpie") {
+		if title == "" {
+			title = "magpie"
+		} else {
+			title = "magpie · " + title
+		}
+	}
+	payload := map[string]any{
+		"msg_type": "text",
+		"content":  map[string]string{"text": text(title, body, feishuMax)},
+	}
+	if secret != "" {
+		sec := now().Unix()
+		payload["timestamp"] = strconv.FormatInt(sec, 10)
+		payload["sign"] = feishuSign(sec, secret)
+	}
+	resp, raw, err := post(ctx, u.String(), payload)
+	if err != nil {
+		return reach("Feishu", err, secrets...)
+	}
+	// the current API answers code 0, the older one StatusCode 0
+	var reply struct {
+		Code       json.Number `json:"code"`
+		Msg        string      `json:"msg"`
+		StatusCode json.Number `json:"StatusCode"`
+		StatusMsg  string      `json:"StatusMessage"`
+	}
+	json.Unmarshal(raw, &reply)
+	if resp.StatusCode/100 == 2 && (reply.Code == "0" || reply.StatusCode == "0") {
+		return nil
+	}
+	code, msg := reply.Code.String(), reply.Msg
+	if code == "" || code == "0" {
+		code, msg = reply.StatusCode.String(), reply.StatusMsg
+	}
+	say := strings.TrimSpace(code + " " + strings.TrimSpace(msg))
+	if say == "" {
+		say = http.StatusText(resp.StatusCode)
+	}
+	return fmt.Errorf("Feishu answered %d: %s", resp.StatusCode, hide(say, secrets...))
 }
 
 // ServerChan is a ServerChan (Server酱) SendKey: Turbo's SCT…, Server酱³'s
